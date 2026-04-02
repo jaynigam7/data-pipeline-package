@@ -1,0 +1,22 @@
+cleaning:
+  rules:
+    drop_duplicates: true
+    drop_nulls: false
+ingestion:
+  path: F:\python\data_pipeline\datasets\archive (2)\spotify_2026_scenarios.csv
+  read_options:
+    encoding: utf-8
+    sep: ','
+  type: csv
+loading:
+  output:
+    csv: F:\python\data_pipeline\datasets\archive (2)\processed\spotify_2026_scenarios_processed.csv
+    parquet: F:\python\data_pipeline\datasets\archive (2)\processed\spotify_2026_scenarios_processed.parquet
+transformation:
+  transform:
+    aggregations: null
+    feature_engineering: null
+    filter: null
+validation:
+  rules:
+    row_count_min: 1

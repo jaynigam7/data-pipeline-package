@@ -1,0 +1,46 @@
+ingestion:
+  type: csv
+  path: "f:/python/data_pipeline/data/sample_input.csv"
+  read_options:
+    sep: ","
+
+cleaning:
+  rules:
+    drop_nulls: true
+    drop_duplicates: true
+    dtype_map:
+      order_amount: float
+      quantity: int
+
+transformation:
+  transform:
+    filter: "order_amount > 0"
+    aggregations:
+      group_by: ["customer_id"]
+      agg:
+        order_amount: sum
+        quantity: sum
+    feature_engineering:
+      - new_column: "avg_price"
+        expression: "order_amount / quantity"
+
+validation:
+  rules:
+    row_count_min: 1
+    not_null: ["customer_id", "order_amount"]
+    unique: ["customer_id"]
+    value_range:
+      order_amount:
+        min: 0
+
+loading:
+  output:
+    csv: "./data/processed_output.csv"
+    parquet: "./data/processed_output.parquet"
+    database:
+      uri: "sqlite:///./data/output.db"
+      table: "analytics"
+      if_exists: replace
+    powerbi:
+      enabled: true
+      intermediate: "./data/powerbi_ready.csv"
