@@ -1,0 +1,55 @@
+pipeline:
+  name: sample-data-pipeline
+  env: dev
+  checkpoint_path: .pipeline/checkpoint.db
+  parallel_workers: 4
+  logging:
+    level: INFO
+    path: logs/pipeline.log
+    json_output: true
+
+modules:
+  - name: ingest_csv
+    type: CSVIngestor
+    depends_on: []
+    config:
+      path: data/sample_input.csv
+      chunksize: 10000
+    retry:
+      max_attempts: 3
+      initial_backoff_seconds: 1.0
+      max_backoff_seconds: 8.0
+
+  - name: clean_data
+    type: CleaningModule
+    depends_on:
+      - ingest_csv
+    config:
+      rules:
+        drop_nulls: true
+        drop_nulls_columns: ["customer_id", "order_value"]
+        drop_duplicates: true
+        drop_duplicates_columns: ["customer_id", "order_id"]
+        fill_nulls:
+          country: "Unknown"
+
+  - name: transform_data
+    type: TransformationModule
+    depends_on:
+      - clean_data
+    config:
+      transform:
+        filter: "order_value > 0"
+        aggregations:
+          group_by: ["country"]
+          agg:
+            order_value: sum
+
+  - name: load_output
+    type: LoadingModule
+    depends_on:
+      - transform_data
+    config:
+      output:
+        csv: output/cleaned_data.csv
+        parquet: output/cleaned_data.parquet

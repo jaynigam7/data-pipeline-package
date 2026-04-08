@@ -1,16 +1,24 @@
 import pandas as pd
 from pathlib import Path
 from typing import Any, Dict
-from data_pipeline.core.module_base import PipelineModule
 from sqlalchemy import create_engine
+
+from data_pipeline.core.module_base import PipelineModule
+from data_pipeline.core.schema import DataSchema
 
 
 class LoadingModule(PipelineModule):
+    input_schema = DataSchema(name="LoadingInput", payload_type="any", version="1.0")
+    output_schema = DataSchema(name="LoadingOutput", payload_type="any", version="1.0")
+
     def run(self, data: Any = None) -> Any:
         if data is None:
             raise ValueError("LoadingModule requires input data")
 
         output = self.config.get("output", {})
+
+        if hasattr(data, "__iter__") and not hasattr(data, "shape"):
+            return self._load_stream(data, output)
 
         if output.get("csv"):
             path = Path(output.get("csv")).expanduser()
@@ -24,10 +32,10 @@ class LoadingModule(PipelineModule):
             try:
                 data.to_parquet(path, index=False)
                 self.log(f"Exported data to Parquet: {path}")
-            except ImportError as e:
-                self.log(f"Skipping Parquet output (missing engine): {e}")
-            except Exception as e:
-                self.log(f"Parquet output failure: {e}")
+            except ImportError as exc:
+                self.log(f"Skipping Parquet output (missing engine): {exc}")
+            except Exception as exc:
+                self.log(f"Parquet output failure: {exc}")
 
         if output.get("database"):
             db_cfg = output.get("database")
@@ -44,18 +52,29 @@ class LoadingModule(PipelineModule):
 
         return data
 
+    def _load_stream(self, records: Any, output: Dict[str, Any]) -> Any:
+        csv_path = output.get("csv")
+        if not csv_path:
+            raise ValueError("Streaming load requires a CSV output path")
+
+        path = Path(csv_path).expanduser()
+        path.parent.mkdir(parents=True, exist_ok=True)
+
+        first_chunk = True
+        for chunk in records:
+            if first_chunk:
+                chunk.to_csv(path, index=False, mode="w")
+                first_chunk = False
+            else:
+                chunk.to_csv(path, index=False, header=False, mode="a")
+        self.log(f"Exported streaming output to CSV: {path}")
+        return path
+
     def _push_to_powerbi(self, data: pd.DataFrame, cfg: Dict[str, Any]):
-        # Optional integration with Power BI REST API (placeholder)
-        # Users can plug in their own implementation.
         if not cfg.get("enabled", False):
             return
 
         self.log("Power BI push: started")
-        # NOTE: real implementation would require auth + dataset APIs.
-        # Here we save to intermediate files for Power BI ingestion.
         export_path = Path(cfg.get("intermediate", "powerbi_data.csv")).expanduser()
         data.to_csv(export_path, index=False)
         self.log(f"Power BI ready file written to {export_path}")
-
-    def validate(self, data: Any = None) -> bool:
-        return data is not None

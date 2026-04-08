@@ -1,24 +1,18 @@
-import time
-import functools
-from typing import Callable
+from __future__ import annotations
+
+from random import uniform
+
+from pydantic import BaseModel, Field
 
 
-def retry(max_retries: int = 1, wait_seconds: float = 0):
-    def decorator(func: Callable):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            attempts = 0
-            last_exc = None
-            while attempts < max_retries:
-                try:
-                    return func(*args, **kwargs)
-                except Exception as exc:
-                    last_exc = exc
-                    attempts += 1
-                    wait = wait_seconds * (2 ** (attempts - 1))
-                    time.sleep(wait)
-            raise last_exc
+class RetryPolicy(BaseModel):
+    max_attempts: int = Field(default=1, ge=1)
+    initial_backoff_seconds: float = Field(default=1.0, ge=0.0)
+    max_backoff_seconds: float = Field(default=30.0, ge=0.0)
+    jitter: bool = Field(default=False)
 
-        return wrapper
-
-    return decorator
+    def backoff_delay(self, attempt: int) -> float:
+        base_delay = min(self.initial_backoff_seconds * (2 ** (attempt - 1)), self.max_backoff_seconds)
+        if self.jitter:
+            return base_delay * uniform(0.75, 1.25)
+        return base_delay

@@ -1,9 +1,14 @@
 from typing import Any, Dict
 import pandas as pd
+
 from data_pipeline.core.module_base import PipelineModule
+from data_pipeline.core.schema import DataSchema
 
 
 class ValidationModule(PipelineModule):
+    input_schema = DataSchema(name="ValidationInput", payload_type="any", version="1.0")
+    output_schema = DataSchema(name="ValidationOutput", payload_type="any", version="1.0")
+
     def run(self, data: Any = None) -> Any:
         if data is None:
             raise ValueError("ValidationModule requires input data")
@@ -17,17 +22,17 @@ class ValidationModule(PipelineModule):
                     self.errors.append("row_count_min")
 
             if rules.get("not_null"):
-                for col in rules.get("not_null"): 
-                    if data[col].isnull().any():
+                for col in rules.get("not_null", []):
+                    if col in data.columns and data[col].isnull().any():
                         self.errors.append(f"not_null_{col}")
 
             if rules.get("unique"):
-                for col in rules.get("unique"):
-                    if data[col].duplicated().any():
+                for col in rules.get("unique", []):
+                    if col in data.columns and data[col].duplicated().any():
                         self.errors.append(f"unique_{col}")
 
             if rules.get("value_range"):
-                for col, bounds in rules.get("value_range").items():
+                for col, bounds in rules.get("value_range", {}).items():
                     if col in data.columns:
                         minv, maxv = bounds.get("min"), bounds.get("max")
                         if minv is not None and (data[col] < minv).any():
@@ -41,6 +46,3 @@ class ValidationModule(PipelineModule):
             raise ValueError(f"Validation failed: {self.errors}")
 
         return data
-
-    def validate(self, data: Any = None) -> bool:
-        return True
